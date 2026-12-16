@@ -43,19 +43,23 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import net.dv8tion.jda.api.JDA
+import net.dv8tion.jda.api.events.interaction.ModalInteractionEvent
 import net.dv8tion.jda.api.exceptions.ErrorResponseException
 import net.dv8tion.jda.api.interactions.InteractionHook
 import net.dv8tion.jda.api.interactions.commands.Command
 import net.dv8tion.jda.api.interactions.commands.ICommandReference
+import net.dv8tion.jda.api.modals.Modal
 import net.dv8tion.jda.api.requests.ErrorResponse
 import net.dv8tion.jda.api.requests.Response
 import net.dv8tion.jda.api.requests.RestAction
 import net.dv8tion.jda.api.requests.restaction.interactions.ReplyCallbackAction
 import net.dv8tion.jda.api.sharding.ShardManager
+import net.dv8tion.jda.internal.requests.restaction.interactions.ModalCallbackActionImpl
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory
 import org.springframework.stereotype.Service
+import java.lang.reflect.Field
 import java.time.Duration
 import java.time.LocalDateTime
 import java.time.ZoneOffset
@@ -506,24 +510,34 @@ public open class DiscordBot(
     }
 
     /**
-     * Register a listener for modal events. If such an event happens, Aluna will trigger the onModalInteraction method of the interaction handler.
+     * Register a listener for modal events of a user. If such an event happens, Aluna will trigger the onModalInteraction method of the interaction handler.
+     * A user has one modal listener at a time; a new registration replaces the previous one.
+     *
+     * Pass [modalId] or [messageId] so that only the handler's own modals reach it (see [ObserveInteraction.matchesModal]).
+     * Without either, every modal the user submits while the listener is active reaches the handler, including modals of other features.
      *
      * @param authorId author id
      * @param interaction interaction handler
      * @param multiUse if the interaction can be used multiple times
      * @param duration timout of the interaction
-     * @param additionalData additional data
+     * @param modalId id of the modal the handler opened
+     * @param messageId id of the message whose components open the handler's modals
      */
     @JvmOverloads
     public fun registerMessageForModalEvents(
         authorId: String,
         interaction: DiscordInteractionHandler,
         multiUse: Boolean = false,
-        duration: Duration = Duration.ofMinutes(14)
+        duration: Duration = Duration.ofMinutes(14),
+        modalId: String? = null,
+        messageId: String? = null
     ) {
         val discordBot = this
         AlunaDispatchers.InternalScope.launch {
-            logger.debug("Register user $authorId for modal events to interaction '${getInteractionName(interaction)}'")
+            logger.debug(
+                "Register user $authorId for modal events to interaction '${getInteractionName(interaction)}'" +
+                        (modalId?.let { " (modal $it)" } ?: "") + (messageId?.let { " (opened from message $it)" } ?: "")
+            )
 
             messagesToObserveModal[authorId] =
                 ObserveInteraction(
@@ -534,10 +548,46 @@ public open class DiscordBot(
                     multiUse,
                     arrayListOf(authorId),
                     true,
-                    ObserveInteraction.scheduleModalTimeout(interaction, duration, authorId, discordBot, logger)
+                    ObserveInteraction.scheduleModalTimeout(interaction, duration, authorId, discordBot, logger),
+                    modalId,
+                    messageId
                 )
         }
     }
+
+    /**
+     * Register a listener for modal events of the interaction's author, limited to modals opened from a component on the message of [hook].
+     * If such an event happens, Aluna will trigger the onModalInteraction method of the interaction handler.
+     * When the message of [hook] cannot be resolved, the listener accepts every modal of the author.
+     *
+     * @param hook interaction hook
+     * @param interaction interaction handler
+     * @param multiUse if the interaction can be used multiple times
+     * @param duration timout of the interaction
+     */
+    @JvmOverloads
+    public fun registerMessageForModalEvents(
+        hook: InteractionHook,
+        interaction: DiscordInteractionHandler,
+        multiUse: Boolean = false,
+        duration: Duration = Duration.ofMinutes(14)
+    ) {
+        val register = { messageId: String? -> registerMessageForModalEvents(interaction.author.id, interaction, multiUse, duration, messageId = messageId) }
+        if (hook.hasCallbackResponse()) {
+            register(hook.callbackResponse.message?.id)
+        } else {
+            hook.retrieveOriginal().queue({ register(it.id) }, { register(null) })
+        }
+    }
+
+    /**
+     * Whether a submitted modal belongs to the modal listener [entry] (see [ObserveInteraction.matchesModal]).
+     */
+    @JvmSynthetic
+    internal fun isObservedModal(entry: ObserveInteraction, event: ModalInteractionEvent): Boolean =
+        entry.matchesModal(event.modalId, event.message?.id) { messageId ->
+            listOf(messagesToObserveButton, messagesToObserveStringSelect, messagesToObserveEntitySelect).any { it[messageId]?.uniqueId == entry.uniqueId }
+        }
 
     /**
      * Remove listener for button events by message id.
@@ -615,7 +665,7 @@ public open class DiscordBot(
                 }
                 launch {
                     if (type.contains(EventRegisterType.MODAL)) {
-                        discordBot.registerMessageForModalEvents(interaction.author.id, interaction, multiUse, duration)
+                        discordBot.registerMessageForModalEvents(hook, interaction, multiUse, duration)
                     }
                 }
                 success?.accept(it)
@@ -651,7 +701,7 @@ public open class DiscordBot(
             AlunaDispatchers.InternalScope.launch {
                 launch {
                     if (type.contains(EventRegisterType.MODAL)) {
-                        discordBot.registerMessageForModalEvents(interaction.author.id, interaction, multiUse, duration)
+                        discordBot.registerMessageForModalEvents(interaction.author.id, interaction, multiUse, duration, modalIdOf(action))
                     }
                 }
                 launch(AlunaDispatchers.Detached) {
@@ -711,7 +761,7 @@ public open class DiscordBot(
                 }
                 launch {
                     if (type.contains(EventRegisterType.MODAL)) {
-                        discordBot.registerMessageForModalEvents(interaction.author.id, interaction, multiUse, duration)
+                        discordBot.registerMessageForModalEvents(it, interaction, multiUse, duration)
                     }
                 }
                 launch(AlunaDispatchers.Detached) {
@@ -931,6 +981,17 @@ public val JDA.scope: CoroutineScope get() = (eventManager as? CoroutineEventMan
  * If this instance does not use the coroutine event manager, this returns the default scope from [getDefaultJDAScope].
  */
 public val ShardManager.scope: CoroutineScope get() = (shardCache.firstOrNull()?.eventManager as? CoroutineEventManager) ?: AlunaDispatchers.InternalScope
+
+/** JDA keeps the modal of a [ModalCallbackActionImpl] in this private field and offers no getter for it. */
+private val modalCallbackModalField: Field? = runCatching { ModalCallbackActionImpl::class.java.getDeclaredField("modal").apply { isAccessible = true } }
+    .onFailure { LoggerFactory.getLogger(DiscordBot::class.java).warn("Cannot read the modal id of a modal reply, so modal listeners accept every modal of their user", it) }
+    .getOrNull()
+
+/**
+ * The id of the modal [action] opens; null when [action] is no modal reply or the id cannot be read.
+ */
+@JvmSynthetic
+internal fun modalIdOf(action: RestAction<*>): String? = (action as? ModalCallbackActionImpl)?.let { (modalCallbackModalField?.get(it) as? Modal)?.id }
 
 internal typealias ShardId = Int
 internal typealias InteractionId = String

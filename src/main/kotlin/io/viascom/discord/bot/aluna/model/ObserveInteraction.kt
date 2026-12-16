@@ -33,6 +33,12 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import kotlin.reflect.KClass
 
+/**
+ * A registered listener that routes component or modal events to an interaction handler.
+ *
+ * @property modalId Modal observers only: the id of the modal the handler opened, when known.
+ * @property messageId Modal observers only: the message whose components open the handler's modals, when known.
+ */
 public class ObserveInteraction(
     public val interaction: KClass<out DiscordInteractionHandler>,
     public val uniqueId: String?,
@@ -41,8 +47,33 @@ public class ObserveInteraction(
     public val stayActive: Boolean = false,
     public val authorIds: ArrayList<String>? = null,
     public val interactionUserOnly: Boolean = false,
-    public var timeoutTask: ScheduledFuture<*>? = null
+    public var timeoutTask: ScheduledFuture<*>? = null,
+    public val modalId: String? = null,
+    public val messageId: String? = null
 ) {
+
+    /**
+     * Whether a submitted modal is the one this modal observer waits for. Modal observers are keyed by user, so a
+     * modal another feature opened for the same user must not reach this handler.
+     *
+     * With a [modalId], only a modal with that id matches. Otherwise, with a [messageId], only a modal opened from a
+     * component on that message, or on a message [isMessageOfSameInteraction] accepts, matches. An observer with
+     * neither matches every modal of its user.
+     *
+     * @param submittedModalId id of the submitted modal
+     * @param sourceMessageId id of the message whose component opened the modal; null for a modal opened by a command
+     * @param isMessageOfSameInteraction whether a message id is observed by the same interaction instance
+     * @return true if the modal belongs to this observer
+     */
+    public fun matchesModal(submittedModalId: String, sourceMessageId: String?, isMessageOfSameInteraction: (String) -> Boolean): Boolean {
+        if (modalId != null) {
+            return submittedModalId == modalId
+        }
+        if (messageId == null) {
+            return true
+        }
+        return sourceMessageId != null && (sourceMessageId == messageId || isMessageOfSameInteraction(sourceMessageId))
+    }
 
     public companion object {
         public fun scheduleButtonTimeout(
