@@ -33,28 +33,30 @@ class ObserveInteractionTest {
     private fun observer(modalId: String? = null, messageId: String? = null) =
         ObserveInteraction(DiscordInteractionHandler::class, "instance", LocalDateTime.now(), Duration.ofMinutes(14), modalId = modalId, messageId = messageId)
 
-    private val noOtherMessages: (String) -> Boolean = { false }
-
     @Test
-    fun `a known modal id accepts only that modal`() {
+    fun `a known modal id accepts that modal and other modals opened from a recorded component message`() {
         val observer = observer(modalId = "api-key")
+        observer.componentMessageIds.add("menu")
 
-        expect(observer.matchesModal("api-key", null, noOtherMessages)).toEqual(true)
-        expect(observer.matchesModal("void_lounge_auto_rankup", "post", noOtherMessages)).toEqual(false)
+        expect(observer.matchesModal("api-key", null)).toEqual(true)
+        expect(observer.matchesModal("edit", "menu")).toEqual(true)
+        expect(observer.matchesModal("void_lounge_auto_rankup", "post")).toEqual(false)
     }
 
     @Test
-    fun `a known message accepts modals opened from it or from another message of the same interaction`() {
+    fun `a known message accepts modals opened from it or from a recorded component message`() {
         val observer = observer(messageId = "menu")
+        observer.componentMessageIds.add("next-menu")
 
-        expect(observer.matchesModal("edit", "menu", noOtherMessages)).toEqual(true)
-        expect(observer.matchesModal("edit", "next-menu") { it == "next-menu" }).toEqual(true)
-        expect(observer.matchesModal("void_lounge_auto_rankup", "post", noOtherMessages)).toEqual(false)
-        expect(observer.matchesModal("command-modal", null, noOtherMessages)).toEqual(false)
+        expect(observer.matchesModal("edit", "menu")).toEqual(true)
+        expect(observer.matchesModal("edit", "next-menu")).toEqual(true)
+        expect(observer.matchesModal("void_lounge_auto_rankup", "post")).toEqual(false)
+        expect(observer.matchesModal("command-modal", null)).toEqual(false)
     }
 
     @Test
     fun `an observer without modal id or message accepts every modal of its user`() {
-        expect(observer().matchesModal("anything", null, noOtherMessages)).toEqual(true)
+        expect(observer().matchesModal("anything", null)).toEqual(true)
+        expect(observer().matchesModal("anything", "post")).toEqual(true)
     }
 }

@@ -29,6 +29,7 @@ import kotlinx.coroutines.runBlocking
 import org.slf4j.Logger
 import java.time.Duration
 import java.time.LocalDateTime
+import java.util.*
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import kotlin.reflect.KClass
@@ -53,26 +54,26 @@ public class ObserveInteraction(
 ) {
 
     /**
-     * Whether a submitted modal is the one this modal observer waits for. Modal observers are keyed by user, so a
+     * Modal observers only: messages whose button or select clicks Aluna routed to the same handler instance.
+     * A modal opened from one of them belongs to this observer.
+     */
+    public val componentMessageIds: MutableSet<String> = Collections.synchronizedSet(hashSetOf())
+
+    /**
+     * Whether a submitted modal is one this modal observer waits for. Modal observers are keyed by user, so a
      * modal another feature opened for the same user must not reach this handler.
      *
-     * With a [modalId], only a modal with that id matches. Otherwise, with a [messageId], only a modal opened from a
-     * component on that message, or on a message [isMessageOfSameInteraction] accepts, matches. An observer with
-     * neither matches every modal of its user.
+     * A modal matches when its id equals [modalId], or when it was opened from [messageId] or from one of the
+     * [componentMessageIds]. An observer with neither [modalId] nor [messageId] matches every modal of its user.
      *
      * @param submittedModalId id of the submitted modal
      * @param sourceMessageId id of the message whose component opened the modal; null for a modal opened by a command
-     * @param isMessageOfSameInteraction whether a message id is observed by the same interaction instance
      * @return true if the modal belongs to this observer
      */
-    public fun matchesModal(submittedModalId: String, sourceMessageId: String?, isMessageOfSameInteraction: (String) -> Boolean): Boolean {
-        if (modalId != null) {
-            return submittedModalId == modalId
-        }
-        if (messageId == null) {
-            return true
-        }
-        return sourceMessageId != null && (sourceMessageId == messageId || isMessageOfSameInteraction(sourceMessageId))
+    public fun matchesModal(submittedModalId: String, sourceMessageId: String?): Boolean {
+        if (modalId != null && submittedModalId == modalId) return true
+        if (modalId == null && messageId == null) return true
+        return sourceMessageId != null && (sourceMessageId == messageId || sourceMessageId in componentMessageIds)
     }
 
     public companion object {

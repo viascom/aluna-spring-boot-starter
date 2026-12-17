@@ -43,7 +43,6 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import net.dv8tion.jda.api.JDA
-import net.dv8tion.jda.api.events.interaction.ModalInteractionEvent
 import net.dv8tion.jda.api.exceptions.ErrorResponseException
 import net.dv8tion.jda.api.interactions.InteractionHook
 import net.dv8tion.jda.api.interactions.commands.Command
@@ -556,9 +555,10 @@ public open class DiscordBot(
     }
 
     /**
-     * Register a listener for modal events of the interaction's author, limited to modals opened from a component on the message of [hook].
+     * Register a listener for modal events of the interaction's author, limited to modals opened from a component on the message of [hook]
+     * or on another message whose clicks Aluna routed to the same handler.
      * If such an event happens, Aluna will trigger the onModalInteraction method of the interaction handler.
-     * When the message of [hook] cannot be resolved, the listener accepts every modal of the author.
+     * When the message of [hook] cannot be resolved, it registers nothing and logs a warning.
      *
      * @param hook interaction hook
      * @param interaction interaction handler
@@ -572,22 +572,28 @@ public open class DiscordBot(
         multiUse: Boolean = false,
         duration: Duration = Duration.ofMinutes(14)
     ) {
-        val register = { messageId: String? -> registerMessageForModalEvents(interaction.author.id, interaction, multiUse, duration, messageId = messageId) }
-        if (hook.hasCallbackResponse()) {
-            register(hook.callbackResponse.message?.id)
+        val register = { messageId: String -> registerMessageForModalEvents(interaction.author.id, interaction, multiUse, duration, messageId = messageId) }
+        val callbackMessageId = if (hook.hasCallbackResponse()) hook.callbackResponse.message?.id else null
+        if (callbackMessageId != null) {
+            register(callbackMessageId)
         } else {
-            hook.retrieveOriginal().queue({ register(it.id) }, { register(null) })
+            hook.retrieveOriginal().queue({ register(it.id) }, {
+                logger.warn("Register no modal listener for interaction '${getInteractionName(interaction)}': its message cannot be retrieved", it)
+            })
         }
     }
 
     /**
-     * Whether a submitted modal belongs to the modal listener [entry] (see [ObserveInteraction.matchesModal]).
+     * Record that Aluna routed a click on [messageId] to [component]'s handler, so modals opened from that message reach the modal listener
+     * of [userId] when it belongs to the same handler instance.
      */
     @JvmSynthetic
-    internal fun isObservedModal(entry: ObserveInteraction, event: ModalInteractionEvent): Boolean =
-        entry.matchesModal(event.modalId, event.message?.id) { messageId ->
-            listOf(messagesToObserveButton, messagesToObserveStringSelect, messagesToObserveEntitySelect).any { it[messageId]?.uniqueId == entry.uniqueId }
+    internal fun recordModalSourceMessage(userId: String, component: ObserveInteraction, messageId: String) {
+        val modal = messagesToObserveModal[userId] ?: return
+        if (modal.uniqueId != null && modal.uniqueId == component.uniqueId) {
+            modal.componentMessageIds.add(messageId)
         }
+    }
 
     /**
      * Remove listener for button events by message id.
@@ -665,7 +671,12 @@ public open class DiscordBot(
                 }
                 launch {
                     if (type.contains(EventRegisterType.MODAL)) {
-                        discordBot.registerMessageForModalEvents(hook, interaction, multiUse, duration)
+                        val modalId = modalIdOf(action)
+                        if (modalId != null) {
+                            discordBot.registerMessageForModalEvents(interaction.author.id, interaction, multiUse, duration, modalId)
+                        } else {
+                            discordBot.registerMessageForModalEvents(hook, interaction, multiUse, duration)
+                        }
                     }
                 }
                 success?.accept(it)
@@ -701,7 +712,12 @@ public open class DiscordBot(
             AlunaDispatchers.InternalScope.launch {
                 launch {
                     if (type.contains(EventRegisterType.MODAL)) {
-                        discordBot.registerMessageForModalEvents(interaction.author.id, interaction, multiUse, duration, modalIdOf(action))
+                        val modalId = modalIdOf(action)
+                        if (modalId != null) {
+                            discordBot.registerMessageForModalEvents(interaction.author.id, interaction, multiUse, duration, modalId)
+                        } else {
+                            logger.warn("Register no modal listener for interaction '${getInteractionName(interaction)}': the action is no modal reply whose modal id can be read")
+                        }
                     }
                 }
                 launch(AlunaDispatchers.Detached) {
@@ -984,7 +1000,7 @@ public val ShardManager.scope: CoroutineScope get() = (shardCache.firstOrNull()?
 
 /** JDA keeps the modal of a [ModalCallbackActionImpl] in this private field and offers no getter for it. */
 private val modalCallbackModalField: Field? = runCatching { ModalCallbackActionImpl::class.java.getDeclaredField("modal").apply { isAccessible = true } }
-    .onFailure { LoggerFactory.getLogger(DiscordBot::class.java).warn("Cannot read the modal id of a modal reply, so modal listeners accept every modal of their user", it) }
+    .onFailure { LoggerFactory.getLogger(DiscordBot::class.java).warn("Cannot read the modal id of a modal reply, so modal replies register no modal listener", it) }
     .getOrNull()
 
 /**
