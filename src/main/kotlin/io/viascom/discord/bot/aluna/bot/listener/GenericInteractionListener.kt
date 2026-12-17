@@ -84,6 +84,7 @@ public open class GenericInteractionListener(
                 return@withContext
             }
 
+            discordBot.recordModalSourceMessage(event.user.id, entry, event.message.id)
             val result = context.getBean(entry.interaction.java).handleOnButtonInteraction(event)
             if (!entry.stayActive && result) {
                 discordBot.removeMessageForButtonEvents(event.message.id)
@@ -100,6 +101,7 @@ public open class GenericInteractionListener(
                 return@withContext
             }
 
+            discordBot.recordModalSourceMessage(event.user.id, entry, event.message.id)
             val result = context.getBean(entry.interaction.java).handleOnStringSelectInteraction(event)
             if (!entry.stayActive && result) {
                 discordBot.removeMessageForStringSelectEvents(event.message.id)
@@ -115,6 +117,7 @@ public open class GenericInteractionListener(
                 return@withContext
             }
 
+            discordBot.recordModalSourceMessage(event.user.id, entry, event.message.id)
             val result = context.getBean(entry.interaction.java).handleOnEntitySelectInteraction(event)
             if (!entry.stayActive && result) {
                 discordBot.removeMessageForEntitySelectEvents(event.message.id)
@@ -125,6 +128,9 @@ public open class GenericInteractionListener(
     private suspend fun onModalInteraction(event: ModalInteractionEvent) = withContext(AlunaDispatchers.Interaction) {
         if (discordBot.messagesToObserveModal.containsKey(event.user.id)) {
             val entry = discordBot.messagesToObserveModal[event.user.id]!!
+            if (!entry.matchesModal(event.modalId, event.message?.id)) {
+                return@withContext
+            }
             DiscordContext.setDiscordState(event.user.id, event.guild?.id, DiscordContext.Type.OTHER, entry.uniqueId)
             if (entry.interactionUserOnly && event.user.id !in (entry.authorIds ?: arrayListOf())) {
                 return@withContext

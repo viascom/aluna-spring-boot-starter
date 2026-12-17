@@ -47,15 +47,18 @@ import net.dv8tion.jda.api.exceptions.ErrorResponseException
 import net.dv8tion.jda.api.interactions.InteractionHook
 import net.dv8tion.jda.api.interactions.commands.Command
 import net.dv8tion.jda.api.interactions.commands.ICommandReference
+import net.dv8tion.jda.api.modals.Modal
 import net.dv8tion.jda.api.requests.ErrorResponse
 import net.dv8tion.jda.api.requests.Response
 import net.dv8tion.jda.api.requests.RestAction
 import net.dv8tion.jda.api.requests.restaction.interactions.ReplyCallbackAction
 import net.dv8tion.jda.api.sharding.ShardManager
+import net.dv8tion.jda.internal.requests.restaction.interactions.ModalCallbackActionImpl
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory
 import org.springframework.stereotype.Service
+import java.lang.reflect.Field
 import java.time.Duration
 import java.time.LocalDateTime
 import java.time.ZoneOffset
@@ -506,36 +509,106 @@ public open class DiscordBot(
     }
 
     /**
-     * Register a listener for modal events. If such an event happens, Aluna will trigger the onModalInteraction method of the interaction handler.
+     * Register a listener for modal events of a user. If such an event happens, Aluna will trigger the onModalInteraction method of the interaction handler.
+     * A user has one modal listener at a time; a new registration replaces the previous one. When the previous one belongs to the same
+     * handler instance, the new one keeps the messages recorded in [ObserveInteraction.componentMessageIds].
+     *
+     * Pass [modalId] or [messageId] so that only the handler's own modals reach it (see [ObserveInteraction.matchesModal]).
+     * Without either, every modal the user submits while the listener is active reaches the handler, including modals of other features.
      *
      * @param authorId author id
      * @param interaction interaction handler
      * @param multiUse if the interaction can be used multiple times
      * @param duration timout of the interaction
-     * @param additionalData additional data
+     * @param modalId id of the modal the handler opened
+     * @param messageId id of the message whose components open the handler's modals
      */
     @JvmOverloads
     public fun registerMessageForModalEvents(
         authorId: String,
         interaction: DiscordInteractionHandler,
         multiUse: Boolean = false,
-        duration: Duration = Duration.ofMinutes(14)
+        duration: Duration = Duration.ofMinutes(14),
+        modalId: String? = null,
+        messageId: String? = null
     ) {
         val discordBot = this
         AlunaDispatchers.InternalScope.launch {
-            logger.debug("Register user $authorId for modal events to interaction '${getInteractionName(interaction)}'")
+            logger.debug(
+                "Register user $authorId for modal events to interaction '${getInteractionName(interaction)}'" +
+                        (modalId?.let { " (modal $it)" } ?: "") + (messageId?.let { " (opened from message $it)" } ?: "")
+            )
 
-            messagesToObserveModal[authorId] =
-                ObserveInteraction(
-                    interaction::class,
-                    interaction.uniqueId,
-                    LocalDateTime.now(ZoneOffset.UTC),
-                    duration,
-                    multiUse,
-                    arrayListOf(authorId),
-                    true,
-                    ObserveInteraction.scheduleModalTimeout(interaction, duration, authorId, discordBot, logger)
-                )
+            val observer = ObserveInteraction(
+                interaction::class,
+                interaction.uniqueId,
+                LocalDateTime.now(ZoneOffset.UTC),
+                duration,
+                multiUse,
+                arrayListOf(authorId),
+                true,
+                ObserveInteraction.scheduleModalTimeout(interaction, duration, authorId, discordBot, logger),
+                modalId,
+                messageId
+            )
+            // Shares the map's lock with recordModalSourceMessage, so a click cannot land on the listener being replaced.
+            synchronized(messagesToObserveModal) {
+                observer.keepComponentMessagesOf(messagesToObserveModal[authorId])
+                messagesToObserveModal[authorId] = observer
+            }
+        }
+    }
+
+    /**
+     * Register a listener for modal events of the interaction's author, limited to modals opened from a component on the message of [hook]
+     * or on another message whose clicks Aluna routed to the same handler.
+     * If such an event happens, Aluna will trigger the onModalInteraction method of the interaction handler.
+     * When the message of [hook] cannot be resolved, it logs a warning and removes the user's current modal listener instead.
+     *
+     * @param hook interaction hook
+     * @param interaction interaction handler
+     * @param multiUse if the interaction can be used multiple times
+     * @param duration timout of the interaction
+     */
+    @JvmOverloads
+    public fun registerMessageForModalEvents(
+        hook: InteractionHook,
+        interaction: DiscordInteractionHandler,
+        multiUse: Boolean = false,
+        duration: Duration = Duration.ofMinutes(14)
+    ) {
+        val register = { messageId: String -> registerMessageForModalEvents(interaction.author.id, interaction, multiUse, duration, messageId = messageId) }
+        val callbackMessageId = if (hook.hasCallbackResponse()) hook.callbackResponse.message?.id else null
+        if (callbackMessageId != null) {
+            register(callbackMessageId)
+        } else {
+            hook.retrieveOriginal().queue({ register(it.id) }, {
+                skipModalListener(interaction, "its message cannot be retrieved", it)
+            })
+        }
+    }
+
+    /**
+     * Fail closed when the scope of a new modal listener cannot be resolved: log a warning and remove the user's current modal listener,
+     * so no listener receives the submit of the modal the handler just opened.
+     *
+     * @param interaction interaction handler whose listener is skipped
+     * @param reason why the scope cannot be resolved
+     * @param cause failure behind [reason], if any
+     */
+    private fun skipModalListener(interaction: DiscordInteractionHandler, reason: String, cause: Throwable? = null) {
+        logger.warn("Register no modal listener for interaction '${getInteractionName(interaction)}': $reason", cause)
+        removeMessageForModalEvents(interaction.author.id)
+    }
+
+    /**
+     * Record that Aluna routed a click on [messageId] to [component]'s handler, so modals opened from that message reach the modal listener
+     * of [userId] when it belongs to the same handler instance.
+     */
+    @JvmSynthetic
+    internal fun recordModalSourceMessage(userId: String, component: ObserveInteraction, messageId: String) {
+        synchronized(messagesToObserveModal) {
+            messagesToObserveModal[userId]?.recordComponentMessage(component.uniqueId, messageId)
         }
     }
 
@@ -615,7 +688,12 @@ public open class DiscordBot(
                 }
                 launch {
                     if (type.contains(EventRegisterType.MODAL)) {
-                        discordBot.registerMessageForModalEvents(interaction.author.id, interaction, multiUse, duration)
+                        val modalId = modalIdOf(action)
+                        if (modalId != null) {
+                            discordBot.registerMessageForModalEvents(interaction.author.id, interaction, multiUse, duration, modalId)
+                        } else {
+                            discordBot.registerMessageForModalEvents(hook, interaction, multiUse, duration)
+                        }
                     }
                 }
                 success?.accept(it)
@@ -651,7 +729,12 @@ public open class DiscordBot(
             AlunaDispatchers.InternalScope.launch {
                 launch {
                     if (type.contains(EventRegisterType.MODAL)) {
-                        discordBot.registerMessageForModalEvents(interaction.author.id, interaction, multiUse, duration)
+                        val modalId = modalIdOf(action)
+                        if (modalId != null) {
+                            discordBot.registerMessageForModalEvents(interaction.author.id, interaction, multiUse, duration, modalId)
+                        } else {
+                            discordBot.skipModalListener(interaction, "the action is no modal reply whose modal id can be read")
+                        }
                     }
                 }
                 launch(AlunaDispatchers.Detached) {
@@ -711,7 +794,7 @@ public open class DiscordBot(
                 }
                 launch {
                     if (type.contains(EventRegisterType.MODAL)) {
-                        discordBot.registerMessageForModalEvents(interaction.author.id, interaction, multiUse, duration)
+                        discordBot.registerMessageForModalEvents(it, interaction, multiUse, duration)
                     }
                 }
                 launch(AlunaDispatchers.Detached) {
@@ -931,6 +1014,17 @@ public val JDA.scope: CoroutineScope get() = (eventManager as? CoroutineEventMan
  * If this instance does not use the coroutine event manager, this returns the default scope from [getDefaultJDAScope].
  */
 public val ShardManager.scope: CoroutineScope get() = (shardCache.firstOrNull()?.eventManager as? CoroutineEventManager) ?: AlunaDispatchers.InternalScope
+
+/** JDA keeps the modal of a [ModalCallbackActionImpl] in this private field and offers no getter for it. */
+private val modalCallbackModalField: Field? = runCatching { ModalCallbackActionImpl::class.java.getDeclaredField("modal").apply { isAccessible = true } }
+    .onFailure { LoggerFactory.getLogger(DiscordBot::class.java).warn("Cannot read the modal id of a modal reply, so modal replies register no modal listener", it) }
+    .getOrNull()
+
+/**
+ * The id of the modal [action] opens; null when [action] is no modal reply or the id cannot be read.
+ */
+@JvmSynthetic
+internal fun modalIdOf(action: RestAction<*>): String? = (action as? ModalCallbackActionImpl)?.let { (modalCallbackModalField?.get(it) as? Modal)?.id }
 
 internal typealias ShardId = Int
 internal typealias InteractionId = String

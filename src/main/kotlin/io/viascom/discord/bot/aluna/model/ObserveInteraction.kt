@@ -29,10 +29,17 @@ import kotlinx.coroutines.runBlocking
 import org.slf4j.Logger
 import java.time.Duration
 import java.time.LocalDateTime
+import java.util.*
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import kotlin.reflect.KClass
 
+/**
+ * A registered listener that routes component or modal events to an interaction handler.
+ *
+ * @property modalId Modal observers only: the id of the modal the handler opened, when known.
+ * @property messageId Modal observers only: the message whose components open the handler's modals, when known.
+ */
 public class ObserveInteraction(
     public val interaction: KClass<out DiscordInteractionHandler>,
     public val uniqueId: String?,
@@ -41,8 +48,63 @@ public class ObserveInteraction(
     public val stayActive: Boolean = false,
     public val authorIds: ArrayList<String>? = null,
     public val interactionUserOnly: Boolean = false,
-    public var timeoutTask: ScheduledFuture<*>? = null
+    public var timeoutTask: ScheduledFuture<*>? = null,
+    public val modalId: String? = null,
+    public val messageId: String? = null
 ) {
+
+    /**
+     * Modal observers only: messages whose button or select clicks Aluna routed to the same handler instance.
+     * A modal opened from one of them belongs to this observer.
+     */
+    internal val componentMessageIds: MutableSet<String> = Collections.synchronizedSet(hashSetOf())
+
+    /**
+     * Modal observers only: records [messageId] in [componentMessageIds] when the clicked component's observer belongs to the
+     * same handler instance as this one.
+     *
+     * @param componentUniqueId uniqueId of the observer the click was routed to
+     * @param messageId id of the clicked message
+     */
+    @JvmSynthetic
+    internal fun recordComponentMessage(componentUniqueId: String?, messageId: String) {
+        if (isSameInstance(componentUniqueId)) componentMessageIds.add(messageId)
+    }
+
+    /**
+     * Modal observers only: copies the [componentMessageIds] of [previous] into this observer when both belong to the same
+     * handler instance, so a re-registered modal listener keeps the messages its handler's clicks came from.
+     *
+     * @param previous the modal observer this one replaces, if any
+     */
+    @JvmSynthetic
+    internal fun keepComponentMessagesOf(previous: ObserveInteraction?) {
+        if (previous != null && isSameInstance(previous.uniqueId)) {
+            // Iterating a synchronized set needs its lock: a click can record into previous at the same time.
+            val recorded = synchronized(previous.componentMessageIds) { previous.componentMessageIds.toList() }
+            componentMessageIds.addAll(recorded)
+        }
+    }
+
+    // An empty uniqueId is not an instance identity: InteractionScope can hand out "".
+    private fun isSameInstance(otherUniqueId: String?): Boolean = !uniqueId.isNullOrEmpty() && uniqueId == otherUniqueId
+
+    /**
+     * Whether a submitted modal is one this modal observer waits for. Modal observers are keyed by user, so a
+     * modal another feature opened for the same user must not reach this handler.
+     *
+     * A modal matches when its id equals [modalId], or when it was opened from [messageId] or from one of the
+     * [componentMessageIds]. An observer with neither [modalId] nor [messageId] matches every modal of its user.
+     *
+     * @param submittedModalId id of the submitted modal
+     * @param sourceMessageId id of the message whose component opened the modal; null for a modal opened by a command
+     * @return true if the modal belongs to this observer
+     */
+    public fun matchesModal(submittedModalId: String, sourceMessageId: String?): Boolean {
+        if (modalId != null && submittedModalId == modalId) return true
+        if (modalId == null && messageId == null) return true
+        return sourceMessageId != null && (sourceMessageId == messageId || sourceMessageId in componentMessageIds)
+    }
 
     public companion object {
         public fun scheduleButtonTimeout(
