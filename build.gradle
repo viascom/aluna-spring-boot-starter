@@ -133,7 +133,7 @@ dependencies {
     testImplementation "org.springframework.boot:spring-boot-starter-test"
     testImplementation "org.springframework.boot:spring-boot-starter-web"
     testImplementation "org.springframework.boot:spring-boot-starter-actuator"
-    testImplementation "io.mockk:mockk:1.14.11"
+    testImplementation "io.mockk:mockk:1.14.13"
     testImplementation "ch.tutteli.atrium:atrium-fluent:1.2.0"
     testImplementation "org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1"
     testImplementation "org.jetbrains.kotlin:kotlin-script-util:1.8.22"
