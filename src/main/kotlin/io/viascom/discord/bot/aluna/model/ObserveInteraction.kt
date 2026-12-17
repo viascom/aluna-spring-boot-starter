@@ -79,7 +79,11 @@ public class ObserveInteraction(
      */
     @JvmSynthetic
     internal fun keepComponentMessagesOf(previous: ObserveInteraction?) {
-        if (previous != null && isSameInstance(previous.uniqueId)) componentMessageIds.addAll(previous.componentMessageIds)
+        if (previous != null && isSameInstance(previous.uniqueId)) {
+            // Iterating a synchronized set needs its lock: a click can record into previous at the same time.
+            val recorded = synchronized(previous.componentMessageIds) { previous.componentMessageIds.toList() }
+            componentMessageIds.addAll(recorded)
+        }
     }
 
     // An empty uniqueId is not an instance identity: InteractionScope can hand out "".
