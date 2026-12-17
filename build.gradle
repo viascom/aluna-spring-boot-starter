@@ -8,7 +8,7 @@ plugins {
     id "signing"
     id "org.jetbrains.kotlin.jvm" version "2.3.20"
     id "org.jetbrains.kotlin.kapt" version "2.3.20"
-    id "org.springframework.boot" version "4.0.6"
+    id "org.springframework.boot" version "4.0.10"
     id "io.spring.dependency-management" version "1.1.7"
     id "io.github.gradle-nexus.publish-plugin" version "2.0.0"
     id "de.undercouch.download" version "5.6.0"
@@ -98,7 +98,7 @@ dependencies {
     //====== OkHttp ======
     implementation 'com.squareup.okhttp3:okhttp:5.3.2'
 
-    //====== Jackson 3 (tools.jackson; versions managed by Spring Boot 4's jackson-bom = 3.1.2) ======
+    //====== Jackson 3 (tools.jackson; versions managed by Spring Boot 4's jackson-bom = 3.1.8) ======
     // Aluna's code uses the Jackson 3 ObjectMapper API directly; where a configured mapper is needed it
     // injects the host's Spring Boot 4 JsonMapper bean. The Kotlin module is required for data classes
     // whose constructor parameters are not annotated; java.time support is built into jackson-databind.
