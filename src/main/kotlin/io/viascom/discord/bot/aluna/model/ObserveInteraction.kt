@@ -57,7 +57,33 @@ public class ObserveInteraction(
      * Modal observers only: messages whose button or select clicks Aluna routed to the same handler instance.
      * A modal opened from one of them belongs to this observer.
      */
-    public val componentMessageIds: MutableSet<String> = Collections.synchronizedSet(hashSetOf())
+    internal val componentMessageIds: MutableSet<String> = Collections.synchronizedSet(hashSetOf())
+
+    /**
+     * Modal observers only: records [messageId] in [componentMessageIds] when the clicked component's observer belongs to the
+     * same handler instance as this one.
+     *
+     * @param componentUniqueId uniqueId of the observer the click was routed to
+     * @param messageId id of the clicked message
+     */
+    @JvmSynthetic
+    internal fun recordComponentMessage(componentUniqueId: String?, messageId: String) {
+        if (isSameInstance(componentUniqueId)) componentMessageIds.add(messageId)
+    }
+
+    /**
+     * Modal observers only: copies the [componentMessageIds] of [previous] into this observer when both belong to the same
+     * handler instance, so a re-registered modal listener keeps the messages its handler's clicks came from.
+     *
+     * @param previous the modal observer this one replaces, if any
+     */
+    @JvmSynthetic
+    internal fun keepComponentMessagesOf(previous: ObserveInteraction?) {
+        if (previous != null && isSameInstance(previous.uniqueId)) componentMessageIds.addAll(previous.componentMessageIds)
+    }
+
+    // An empty uniqueId is not an instance identity: InteractionScope can hand out "".
+    private fun isSameInstance(otherUniqueId: String?): Boolean = !uniqueId.isNullOrEmpty() && uniqueId == otherUniqueId
 
     /**
      * Whether a submitted modal is one this modal observer waits for. Modal observers are keyed by user, so a

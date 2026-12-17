@@ -510,7 +510,8 @@ public open class DiscordBot(
 
     /**
      * Register a listener for modal events of a user. If such an event happens, Aluna will trigger the onModalInteraction method of the interaction handler.
-     * A user has one modal listener at a time; a new registration replaces the previous one.
+     * A user has one modal listener at a time; a new registration replaces the previous one. When the previous one belongs to the same
+     * handler instance, the new one keeps the messages recorded in [ObserveInteraction.componentMessageIds].
      *
      * Pass [modalId] or [messageId] so that only the handler's own modals reach it (see [ObserveInteraction.matchesModal]).
      * Without either, every modal the user submits while the listener is active reaches the handler, including modals of other features.
@@ -538,19 +539,20 @@ public open class DiscordBot(
                         (modalId?.let { " (modal $it)" } ?: "") + (messageId?.let { " (opened from message $it)" } ?: "")
             )
 
-            messagesToObserveModal[authorId] =
-                ObserveInteraction(
-                    interaction::class,
-                    interaction.uniqueId,
-                    LocalDateTime.now(ZoneOffset.UTC),
-                    duration,
-                    multiUse,
-                    arrayListOf(authorId),
-                    true,
-                    ObserveInteraction.scheduleModalTimeout(interaction, duration, authorId, discordBot, logger),
-                    modalId,
-                    messageId
-                )
+            val observer = ObserveInteraction(
+                interaction::class,
+                interaction.uniqueId,
+                LocalDateTime.now(ZoneOffset.UTC),
+                duration,
+                multiUse,
+                arrayListOf(authorId),
+                true,
+                ObserveInteraction.scheduleModalTimeout(interaction, duration, authorId, discordBot, logger),
+                modalId,
+                messageId
+            )
+            observer.keepComponentMessagesOf(messagesToObserveModal[authorId])
+            messagesToObserveModal[authorId] = observer
         }
     }
 
@@ -558,7 +560,7 @@ public open class DiscordBot(
      * Register a listener for modal events of the interaction's author, limited to modals opened from a component on the message of [hook]
      * or on another message whose clicks Aluna routed to the same handler.
      * If such an event happens, Aluna will trigger the onModalInteraction method of the interaction handler.
-     * When the message of [hook] cannot be resolved, it registers nothing and logs a warning.
+     * When the message of [hook] cannot be resolved, it logs a warning and removes the user's current modal listener instead.
      *
      * @param hook interaction hook
      * @param interaction interaction handler
@@ -578,9 +580,22 @@ public open class DiscordBot(
             register(callbackMessageId)
         } else {
             hook.retrieveOriginal().queue({ register(it.id) }, {
-                logger.warn("Register no modal listener for interaction '${getInteractionName(interaction)}': its message cannot be retrieved", it)
+                skipModalListener(interaction, "its message cannot be retrieved", it)
             })
         }
+    }
+
+    /**
+     * Fail closed when the scope of a new modal listener cannot be resolved: log a warning and remove the user's current modal listener,
+     * so no listener receives the submit of the modal the handler just opened.
+     *
+     * @param interaction interaction handler whose listener is skipped
+     * @param reason why the scope cannot be resolved
+     * @param cause failure behind [reason], if any
+     */
+    private fun skipModalListener(interaction: DiscordInteractionHandler, reason: String, cause: Throwable? = null) {
+        logger.warn("Register no modal listener for interaction '${getInteractionName(interaction)}': $reason", cause)
+        removeMessageForModalEvents(interaction.author.id)
     }
 
     /**
@@ -589,10 +604,7 @@ public open class DiscordBot(
      */
     @JvmSynthetic
     internal fun recordModalSourceMessage(userId: String, component: ObserveInteraction, messageId: String) {
-        val modal = messagesToObserveModal[userId] ?: return
-        if (modal.uniqueId != null && modal.uniqueId == component.uniqueId) {
-            modal.componentMessageIds.add(messageId)
-        }
+        messagesToObserveModal[userId]?.recordComponentMessage(component.uniqueId, messageId)
     }
 
     /**
@@ -716,7 +728,7 @@ public open class DiscordBot(
                         if (modalId != null) {
                             discordBot.registerMessageForModalEvents(interaction.author.id, interaction, multiUse, duration, modalId)
                         } else {
-                            logger.warn("Register no modal listener for interaction '${getInteractionName(interaction)}': the action is no modal reply whose modal id can be read")
+                            discordBot.skipModalListener(interaction, "the action is no modal reply whose modal id can be read")
                         }
                     }
                 }

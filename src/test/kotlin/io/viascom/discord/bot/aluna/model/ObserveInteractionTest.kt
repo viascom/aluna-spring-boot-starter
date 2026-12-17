@@ -30,8 +30,8 @@ import java.time.LocalDateTime
 
 class ObserveInteractionTest {
 
-    private fun observer(modalId: String? = null, messageId: String? = null) =
-        ObserveInteraction(DiscordInteractionHandler::class, "instance", LocalDateTime.now(), Duration.ofMinutes(14), modalId = modalId, messageId = messageId)
+    private fun observer(modalId: String? = null, messageId: String? = null, uniqueId: String? = "instance") =
+        ObserveInteraction(DiscordInteractionHandler::class, uniqueId, LocalDateTime.now(), Duration.ofMinutes(14), modalId = modalId, messageId = messageId)
 
     @Test
     fun `a known modal id accepts that modal and other modals opened from a recorded component message`() {
@@ -58,5 +58,34 @@ class ObserveInteractionTest {
     fun `an observer without modal id or message accepts every modal of its user`() {
         expect(observer().matchesModal("anything", null)).toEqual(true)
         expect(observer().matchesModal("anything", "post")).toEqual(true)
+    }
+
+    @Test
+    fun `a click is recorded only when it was routed to the same handler instance`() {
+        val observer = observer(modalId = "api-key")
+        observer.recordComponentMessage("instance", "menu")
+        observer.recordComponentMessage("other", "other-menu")
+        observer.recordComponentMessage(null, "null-menu")
+        expect(observer.matchesModal("edit", "menu")).toEqual(true)
+        expect(observer.matchesModal("edit", "other-menu")).toEqual(false)
+        expect(observer.matchesModal("edit", "null-menu")).toEqual(false)
+
+        val emptyInstance = observer(modalId = "api-key", uniqueId = "")
+        emptyInstance.recordComponentMessage("", "menu")
+        expect(emptyInstance.matchesModal("edit", "menu")).toEqual(false)
+    }
+
+    @Test
+    fun `a re-registered listener keeps the recorded messages of the same handler instance only`() {
+        val previous = observer(modalId = "api-key")
+        previous.recordComponentMessage("instance", "menu")
+
+        val sameInstance = observer(modalId = "next")
+        sameInstance.keepComponentMessagesOf(previous)
+        expect(sameInstance.matchesModal("edit", "menu")).toEqual(true)
+
+        val otherInstance = observer(modalId = "next", uniqueId = "other")
+        otherInstance.keepComponentMessagesOf(previous)
+        expect(otherInstance.matchesModal("edit", "menu")).toEqual(false)
     }
 }
