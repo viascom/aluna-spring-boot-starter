@@ -551,8 +551,11 @@ public open class DiscordBot(
                 modalId,
                 messageId
             )
-            observer.keepComponentMessagesOf(messagesToObserveModal[authorId])
-            messagesToObserveModal[authorId] = observer
+            // Shares the map's lock with recordModalSourceMessage, so a click cannot land on the listener being replaced.
+            synchronized(messagesToObserveModal) {
+                observer.keepComponentMessagesOf(messagesToObserveModal[authorId])
+                messagesToObserveModal[authorId] = observer
+            }
         }
     }
 
@@ -604,7 +607,9 @@ public open class DiscordBot(
      */
     @JvmSynthetic
     internal fun recordModalSourceMessage(userId: String, component: ObserveInteraction, messageId: String) {
-        messagesToObserveModal[userId]?.recordComponentMessage(component.uniqueId, messageId)
+        synchronized(messagesToObserveModal) {
+            messagesToObserveModal[userId]?.recordComponentMessage(component.uniqueId, messageId)
+        }
     }
 
     /**
