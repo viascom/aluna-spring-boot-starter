@@ -6,8 +6,8 @@ plugins {
     id "java-library"
     id "maven-publish"
     id "signing"
-    id "org.jetbrains.kotlin.jvm" version "2.3.20"
-    id "org.jetbrains.kotlin.kapt" version "2.3.20"
+    id "org.jetbrains.kotlin.jvm" version "2.5.0"
+    id "org.jetbrains.kotlin.kapt" version "2.5.0"
     id "org.springframework.boot" version "4.2.1"
     id "io.spring.dependency-management" version "1.1.7"
     id "io.github.gradle-nexus.publish-plugin" version "2.0.0"
@@ -72,9 +72,10 @@ dependencies {
     implementation "org.jetbrains.kotlin:kotlin-reflect"
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm"
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-slf4j"
-    compileOnly "org.jetbrains.kotlin:kotlin-script-util:1.8.22"
-    compileOnly "org.jetbrains.kotlin:kotlin-script-runtime"
-    compileOnly "org.jetbrains.kotlin:kotlin-scripting-compiler-embeddable"
+    // Kotlin evaluate system command; the host adds kotlin-scripting-jsr223 when it enables evaluate
+    compileOnly "org.jetbrains.kotlin:kotlin-scripting-jsr223"
+    compileOnly "org.jetbrains.kotlin:kotlin-scripting-jvm-host"
+    compileOnly "org.jetbrains.kotlin:kotlin-scripting-jvm"
     compileOnly "org.jetbrains.kotlin:kotlin-compiler-embeddable"
 
     //====== Spring ======
@@ -137,10 +138,7 @@ dependencies {
     testImplementation "io.mockk:mockk:1.14.13"
     testImplementation "ch.tutteli.atrium:atrium-fluent:1.2.0"
     testImplementation "org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1"
-    testImplementation "org.jetbrains.kotlin:kotlin-script-util:1.8.22"
-    testImplementation "org.jetbrains.kotlin:kotlin-script-runtime"
-    testImplementation "org.jetbrains.kotlin:kotlin-scripting-compiler-embeddable"
-    testImplementation "org.jetbrains.kotlin:kotlin-compiler-embeddable"
+    testImplementation "org.jetbrains.kotlin:kotlin-scripting-jsr223"
 }
 
 tasks.withType(Test).configureEach {
