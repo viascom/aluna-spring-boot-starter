@@ -26,8 +26,10 @@ import io.viascom.discord.bot.aluna.configuration.condition.ConditionalOnJdaEnab
 import io.viascom.discord.bot.aluna.property.AlunaProperties
 import net.dv8tion.jda.api.sharding.ShardManager
 import org.jetbrains.kotlin.cli.common.environment.setIdeaIoUseFallback
+import org.jetbrains.kotlin.script.jsr223.KotlinJsr223JvmLocalScriptEngineFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Service
+import javax.script.ScriptEngineManager
 import kotlin.reflect.KClass
 
 @Service
@@ -40,7 +42,11 @@ public class KotlinScriptV2Service(
     private val bindingProviders: List<KotlinScriptV2BindingProvider>
 ) {
 
-    private val engine = javax.script.ScriptEngineManager().getEngineByExtension("kts")
+    // Registered on this manager only, never through META-INF/services: the factory extends a class Kotlin 2.5.0 removed,
+    // so a jar-wide registration breaks every ScriptEngineManager lookup in the host app, even with evaluate off.
+    private val engine = ScriptEngineManager().apply {
+        registerEngineExtension("kts", KotlinJsr223JvmLocalScriptEngineFactory())
+    }.getEngineByExtension("kts")
 
     private val imports: String
 
