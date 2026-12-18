@@ -21,6 +21,9 @@
 
 package io.viascom.discord.bot.aluna.scriptengine
 
+import io.viascom.discord.bot.aluna.bot.DiscordBot
+import io.viascom.discord.bot.aluna.property.AlunaProperties
+import net.dv8tion.jda.api.sharding.ShardManager
 import org.jetbrains.kotlin.cli.common.environment.setIdeaIoUseFallback
 import kotlin.reflect.KClass
 import kotlin.script.experimental.jsr223.KotlinJsr223DefaultScriptEngineFactory
@@ -31,8 +34,15 @@ import kotlin.script.experimental.jsr223.KotlinJsr223DefaultScriptEngineFactory
  *
  * Every script gets the imports of all loaded `io.viascom.discord.bot.aluna` packages plus [additionalImports],
  * and one `val` per binding, so scripts use `shardManager` instead of `bindings["shardManager"]`.
+ * The default bindings are `shardManager`, `discordBot` and `alunaProperties`.
  */
-internal class KotlinScriptRunner {
+internal class KotlinScriptRunner(shardManager: ShardManager, discordBot: DiscordBot, alunaProperties: AlunaProperties) {
+
+    private val defaultBindings: List<Triple<String, Any, KClass<out Any>>> = listOf(
+        Triple("shardManager", shardManager, ShardManager::class),
+        Triple("discordBot", discordBot, DiscordBot::class),
+        Triple("alunaProperties", alunaProperties, AlunaProperties::class),
+    )
 
     private val engine = KotlinJsr223DefaultScriptEngineFactory().scriptEngine
 
@@ -54,14 +64,16 @@ internal class KotlinScriptRunner {
     }
 
     /**
-     * Evaluates [kotlin] with the given bindings and extra imports.
+     * Evaluates [kotlin] with the default bindings, [providedBindings] and [providedImports].
      *
      * @param kotlin script source; leading `import` lines are moved in front of the generated binding declarations
-     * @param bindings name, value and declared type of each variable the script can use
+     * @param providedBindings name, value and declared type of each variable the binding providers add
      * @param providedImports imports from the binding providers
      * @return the script's result, or `"n/a - no return value"`
      */
-    fun eval(kotlin: String, bindings: List<Triple<String, Any, KClass<out Any>>>, providedImports: List<String>): Any {
+    fun eval(kotlin: String, providedBindings: List<Triple<String, Any, KClass<out Any>>>, providedImports: List<String>): Any {
+        val bindings = defaultBindings + providedBindings
+
         // The engine declares a script variable per engine binding, typed by the value's runtime class. Proxy classes
         // (Spring CGLIB, mocks) have names that do not compile, so all values travel in one HashMap.
         engine.put(BINDINGS_NAME, HashMap(bindings.associate { it.first to it.second }))

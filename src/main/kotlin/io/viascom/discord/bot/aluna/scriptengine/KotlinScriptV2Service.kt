@@ -33,30 +33,17 @@ import kotlin.reflect.KClass
 @ConditionalOnJdaEnabled
 @ConditionalOnProperty(name = ["command.system-command.enable-kotlin-script-evaluate"], prefix = "aluna", matchIfMissing = false)
 public class KotlinScriptV2Service(
-    private val shardManager: ShardManager,
-    private val discordBot: DiscordBot,
-    private val alunaProperties: AlunaProperties,
+    shardManager: ShardManager,
+    discordBot: DiscordBot,
+    alunaProperties: AlunaProperties,
     private val bindingProviders: List<KotlinScriptV2BindingProvider>
 ) {
 
-    private val runner = KotlinScriptRunner()
+    private val runner = KotlinScriptRunner(shardManager, discordBot, alunaProperties)
 
-    /**
-     * Evaluates [kotlin] with the default bindings and the bindings and imports of all binding providers.
-     *
-     * @param kotlin script source
-     * @return the script's result, or `"n/a - no return value"`
-     */
-    public fun eval(kotlin: String): Any {
-        val bindings = arrayListOf(
-            Binding("shardManager", shardManager, ShardManager::class),
-            Binding("discordBot", discordBot, DiscordBot::class),
-            Binding("alunaProperties", alunaProperties, AlunaProperties::class),
-        )
-        bindingProviders.forEach { bindings.addAll(it.getBindings()) }
-
-        return runner.eval(kotlin, bindings.map { Triple(it.name, it.obj, it.type) }, bindingProviders.flatMap { it.getImports() })
-    }
+    /** Evaluates [kotlin] with the default bindings plus the bindings and imports of all binding providers. */
+    public fun eval(kotlin: String): Any =
+        runner.eval(kotlin, bindingProviders.flatMap { it.getBindings() }.map { Triple(it.name, it.obj, it.type) }, bindingProviders.flatMap { it.getImports() })
 
     public open class Binding(public val name: String, public val obj: Any, public val type: KClass<out Any>)
 }
