@@ -10,7 +10,7 @@
          alt="Maven central"></a>
   <a href=""><img src="https://img.shields.io/badge/JDA--Version-6.8.0-blue.svg"
               alt="JDA-Version "></a>
-  <img src="https://img.shields.io/badge/Kotlin-2.3.20-%238052ff?logo=kotlin"
+  <img src="https://img.shields.io/badge/Kotlin-2.5.0-%238052ff?logo=kotlin"
          alt="Kotlin Version">
   <a href="http://www.apache.org/licenses/"><img src="https://img.shields.io/badge/license-Apache_2.0-blue.svg"
          alt="license Apache 2.0"></a>
@@ -23,7 +23,8 @@
 
 | aluna-spring-boot-starter |                                    JDA                                     |                                Spring Boot                                 |                                    Kotlin                                    |                                      Emoji Library                                       |                               nanoid-kotlin                                |
 |:--------------------------|:--------------------------------------------------------------------------:|:--------------------------------------------------------------------------:|:----------------------------------------------------------------------------:|:----------------------------------------------------------------------------------------:|:--------------------------------------------------------------------------:|
-| `1.5.2-SNAPSHOT`          | <img src="https://img.shields.io/badge/6.8.0-brightgreen.svg" alt="6.8.0"> | <img src="https://img.shields.io/badge/4.0.10-brightgreen.svg" alt="4.0.10"> | <img src="https://img.shields.io/badge/2.3.20-brightgreen.svg" alt="2.3.20"> | <img src="https://img.shields.io/badge/JEmoji-1.7.5-brightgreen.svg" alt="JEmoji 1.7.5"> | <img src="https://img.shields.io/badge/1.0.1-brightgreen.svg" alt="1.0.1"> |
+| `1.6.0`                   | <img src="https://img.shields.io/badge/6.8.0-brightgreen.svg" alt="6.8.0"> | <img src="https://img.shields.io/badge/4.2.1-brightgreen.svg" alt="4.2.1"> | <img src="https://img.shields.io/badge/2.5.0-brightgreen.svg" alt="2.5.0"> | <img src="https://img.shields.io/badge/JEmoji-1.7.5-brightgreen.svg" alt="JEmoji 1.7.5"> | <img src="https://img.shields.io/badge/1.0.1-brightgreen.svg" alt="1.0.1"> |
+| `1.5.2`                   | <img src="https://img.shields.io/badge/6.8.0-brightgreen.svg" alt="6.8.0"> | <img src="https://img.shields.io/badge/4.0.10-brightgreen.svg" alt="4.0.10"> | <img src="https://img.shields.io/badge/2.3.20-brightgreen.svg" alt="2.3.20"> | <img src="https://img.shields.io/badge/JEmoji-1.7.5-brightgreen.svg" alt="JEmoji 1.7.5"> | <img src="https://img.shields.io/badge/1.0.1-brightgreen.svg" alt="1.0.1"> |
 | `1.5.1`                   | <img src="https://img.shields.io/badge/6.7.0-brightgreen.svg" alt="6.7.0"> | <img src="https://img.shields.io/badge/4.0.6-brightgreen.svg" alt="4.0.6"> | <img src="https://img.shields.io/badge/2.3.20-brightgreen.svg" alt="2.3.20"> | <img src="https://img.shields.io/badge/JEmoji-1.7.5-brightgreen.svg" alt="JEmoji 1.7.5"> | <img src="https://img.shields.io/badge/1.0.1-brightgreen.svg" alt="1.0.1"> |
 | `1.5.0`                   | <img src="https://img.shields.io/badge/6.4.0-brightgreen.svg" alt="6.4.0"> | <img src="https://img.shields.io/badge/4.0.6-brightgreen.svg" alt="4.0.6"> | <img src="https://img.shields.io/badge/2.3.20-brightgreen.svg" alt="2.3.20"> | <img src="https://img.shields.io/badge/JEmoji-1.7.5-brightgreen.svg" alt="JEmoji 1.7.5"> | <img src="https://img.shields.io/badge/1.0.1-brightgreen.svg" alt="1.0.1"> |
 | `1.4.0`                   | <img src="https://img.shields.io/badge/6.0.0-brightgreen.svg" alt="6.0.0"> | <img src="https://img.shields.io/badge/3.5.6-brightgreen.svg" alt="3.5.6"> | <img src="https://img.shields.io/badge/2.2.20-brightgreen.svg" alt="2.2.20"> | <img src="https://img.shields.io/badge/JEmoji-1.7.5-brightgreen.svg" alt="JEmoji 1.7.5"> | <img src="https://img.shields.io/badge/1.0.1-brightgreen.svg" alt="1.0.1"> |
@@ -46,7 +47,7 @@ Gradle:
 
 ```gradle
 dependencies {
-  implementation 'io.viascom.discord.bot:aluna-spring-boot-starter:1.5.1'
+  implementation 'io.viascom.discord.bot:aluna-spring-boot-starter:1.6.0'
 }
 ```
 
@@ -56,7 +57,7 @@ Maven:
 <dependency>
     <groupId>io.viascom.discord.bot</groupId>
     <artifactId>aluna-spring-boot-starter</artifactId>
-    <version>1.5.1</version>
+    <version>1.6.0</version>
 </dependency>
 ```
 

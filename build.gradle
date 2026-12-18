@@ -17,8 +17,8 @@ plugins {
 
 ext {
     major = 1
-    minor = 5
-    patch = 2
+    minor = 6
+    patch = 0
     modifier = ""
 
     isCiServer = System.getenv("GITHUB_ACTIONS") != null || System.getProperty("GITHUB_ACTIONS") != null
