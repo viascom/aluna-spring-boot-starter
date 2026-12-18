@@ -51,6 +51,17 @@ class KotlinScriptServiceTest {
     }
 
     @Test
+    fun `provider binding with the reserved name is rejected`() {
+        val provider = object : KotlinScriptV2BindingProvider {
+            override fun getBindings() = listOf(KotlinScriptV2Service.Binding("alunaBindings", 1, Int::class))
+            override fun getImports() = emptyList<String>()
+        }
+        val service = KotlinScriptV2Service(shardManager, mockk(relaxed = true), AlunaProperties(), listOf(provider))
+
+        expect { service.eval("1") }.toThrow<IllegalArgumentException>()
+    }
+
+    @Test
     fun `v1 evaluates with default bindings`() {
         val service = KotlinScriptService(shardManager, mockk(relaxed = true), AlunaProperties(), emptyList())
 

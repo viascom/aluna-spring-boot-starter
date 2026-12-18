@@ -34,7 +34,7 @@ import kotlin.script.experimental.jsr223.KotlinJsr223DefaultScriptEngineFactory
  *
  * Every script gets the imports of all loaded `io.viascom.discord.bot.aluna` packages plus [additionalImports],
  * and one `val` per binding, so scripts use `shardManager` instead of `bindings["shardManager"]`.
- * The default bindings are `shardManager`, `discordBot` and `alunaProperties`.
+ * The default bindings are `shardManager`, `discordBot` and `alunaProperties`. The name `alunaBindings` is reserved.
  */
 internal class KotlinScriptRunner(shardManager: ShardManager, discordBot: DiscordBot, alunaProperties: AlunaProperties) {
 
@@ -65,13 +65,17 @@ internal class KotlinScriptRunner(shardManager: ShardManager, discordBot: Discor
 
     /**
      * Evaluates [kotlin] with the default bindings, [providedBindings] and [providedImports].
+     * Calls run one at a time, so the bindings map written to the shared engine stays in place until its script has read it.
      *
      * @param kotlin script source; leading `import` lines are moved in front of the generated binding declarations
      * @param providedBindings name, value and declared type of each variable the binding providers add
      * @param providedImports imports from the binding providers
      * @return the script's result, or `"n/a - no return value"`
+     * @throws IllegalArgumentException if a provided binding uses the reserved name `alunaBindings`
      */
+    @Synchronized
     fun eval(kotlin: String, providedBindings: List<Triple<String, Any, KClass<out Any>>>, providedImports: List<String>): Any {
+        require(providedBindings.none { it.first == BINDINGS_NAME }) { "The script binding name '$BINDINGS_NAME' is reserved by Aluna." }
         val bindings = defaultBindings + providedBindings
 
         // The engine declares a script variable per engine binding, typed by the value's runtime class. Proxy classes
