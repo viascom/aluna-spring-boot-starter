@@ -869,12 +869,13 @@ public abstract class DiscordCommandHandler(
 
                 logger.info("Command /${event.fullCommandName} (${this@DiscordCommandHandler.author.id})${if (alunaProperties.debug.showHashCode) " [${this@DiscordCommandHandler.hashCode()}]" else ""} took $duration (execute method: $executeDuration)")
 
-                var beforeDuration = kotlin.time.Duration.ZERO
-                neededUserPermissionsDuration?.let { beforeDuration = beforeDuration.plus(it) }
-                neededBotPermissionsDuration?.let { beforeDuration = beforeDuration.plus(it) }
-                loadDataBeforeAdditionalRequirementsDuration?.let { beforeDuration = beforeDuration.plus(it) }
-                checkForAdditionalCommandRequirementsDuration?.let { beforeDuration = beforeDuration.plus(it) }
-                loadAdditionalDataDuration?.let { beforeDuration = beforeDuration.plus(it) }
+                val beforeDuration = listOfNotNull(
+                    neededUserPermissionsDuration,
+                    neededBotPermissionsDuration,
+                    loadDataBeforeAdditionalRequirementsDuration,
+                    checkForAdditionalCommandRequirementsDuration,
+                    loadAdditionalDataDuration
+                ).fold(kotlin.time.Duration.ZERO, kotlin.time.Duration::plus)
 
                 when {
                     beforeDuration.inWholeMilliseconds > 1500 -> {
