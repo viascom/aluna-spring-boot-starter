@@ -341,13 +341,13 @@ public abstract class DiscordContextMenuHandler(
 
                 logger.info("Context menu '${event.fullCommandName}' (${this@DiscordContextMenuHandler.author.id})${if (alunaProperties.debug.showHashCode) " [${this@DiscordContextMenuHandler.hashCode()}]" else ""} took $duration (execute method: $executeDuration)")
 
-                val beforeDuration = kotlin.time.Duration.ZERO
-                neededUserPermissionsDuration?.let { beforeDuration.plus(it) }
-                neededUserPermissionsDuration?.let { beforeDuration.plus(it) }
-                neededBotPermissionsDuration?.let { beforeDuration.plus(it) }
-                loadDataBeforeAdditionalRequirementsDuration?.let { beforeDuration.plus(it) }
-                checkForAdditionalCommandRequirementsDuration?.let { beforeDuration.plus(it) }
-                loadAdditionalDataDuration?.let { beforeDuration.plus(it) }
+                val beforeDuration = listOfNotNull(
+                    neededUserPermissionsDuration,
+                    neededBotPermissionsDuration,
+                    loadDataBeforeAdditionalRequirementsDuration,
+                    checkForAdditionalCommandRequirementsDuration,
+                    loadAdditionalDataDuration
+                ).fold(kotlin.time.Duration.ZERO, kotlin.time.Duration::plus)
 
                 when {
                     beforeDuration.inWholeMilliseconds > 1500 -> {
