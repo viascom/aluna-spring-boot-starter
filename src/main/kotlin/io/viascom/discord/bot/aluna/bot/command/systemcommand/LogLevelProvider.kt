@@ -45,31 +45,27 @@ import net.dv8tion.jda.api.interactions.commands.Command
 import net.dv8tion.jda.api.modals.Modal
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
-import org.springframework.boot.actuate.logging.LoggersEndpoint
-import org.springframework.boot.actuate.logging.LoggersEndpoint.LoggerLevelsDescriptor
 import org.springframework.boot.logging.LogLevel
+import org.springframework.boot.logging.LoggingSystem
 import org.springframework.stereotype.Component
 import java.awt.Color
 
 /**
  * System command provider for managing log levels.
  *
- * This class is designed to work with Spring Boot 3.x only.
- * It uses the LoggersEndpoint API to manage logger configurations.
- *
  * The class provides a Discord command interface for:
  * - Viewing logger configurations
  * - Setting log levels
  * - Removing logger configurations
  *
- * It directly interacts with Spring Boot's LoggersEndpoint to retrieve and modify
- * logger configurations with minimal use of reflection.
+ * It reads and changes logger configurations through Spring Boot's [LoggingSystem],
+ * which every Spring Boot application registers, so it needs neither actuator nor its loggers endpoint.
  */
 @Component
 @ConditionalOnJdaEnabled
 @ConditionalOnSystemCommandEnabled
 public class LogLevelProvider(
-    private val loggersEndpoint: LoggersEndpoint,
+    private val loggingSystem: LoggingSystem,
     private val systemCommandEmojiProvider: SystemCommandEmojiProvider
 ) : SystemCommandDataProvider(
     "log_level",
@@ -85,46 +81,6 @@ public class LogLevelProvider(
     private var isAddOperation: Boolean = false
 
     private val logger: Logger = LoggerFactory.getLogger(javaClass)
-
-    /**
-     * Gets all logger names from the LoggersEndpoint.
-     *
-     * @return Set of logger names
-     */
-    @Suppress("UNCHECKED_CAST")
-    private fun LoggersEndpoint.safeLoggers(): Set<String> {
-        val loggersDescriptor = this.loggers()
-        return loggersDescriptor.loggers?.keys ?: emptySet()
-    }
-
-    /**
-     * Gets the configured level for a logger.
-     *
-     * @param obj The LoggerLevelsDescriptor object
-     * @return The configured level as a String, or null if not configured
-     */
-    private fun getConfiguredLevel(obj: Any?): String? {
-        return (obj as? LoggerLevelsDescriptor)?.configuredLevel
-    }
-
-    /**
-     * Gets the effective level for a logger.
-     *
-     * Uses minimal reflection to access the getEffectiveLevel method
-     * on the LoggerLevelsDescriptor class.
-     *
-     * @param obj The LoggerLevelsDescriptor object
-     * @return The effective level as a String, or null if not available
-     */
-    private fun getEffectiveLevel(obj: Any?): String? {
-        if (obj !is LoggerLevelsDescriptor) {
-            return null
-        }
-
-        return obj.javaClass.methods
-            .firstOrNull { it.name == "getEffectiveLevel" }
-            ?.invoke(obj) as? String
-    }
 
     override fun execute(event: SlashCommandInteractionEvent, hook: InteractionHook?, command: SystemCommand) {
         val args = event.getTypedOption(command.argsOption, "")
@@ -152,7 +108,7 @@ public class LogLevelProvider(
     }
 
     private fun displayLoggerManagementUI(event: Any, loggerName: String, showSuccessMessage: Boolean = false) {
-        val loggerInfo = loggersEndpoint.loggerLevels(loggerName)
+        val loggerInfo = loggingSystem.getLoggerConfiguration(loggerName)
 
         if (loggerInfo == null) {
             when (event) {
@@ -164,8 +120,8 @@ public class LogLevelProvider(
             return
         }
 
-        val configuredLevel = getConfiguredLevel(loggerInfo) ?: "Not configured"
-        val effectiveLevel = getEffectiveLevel(loggerInfo) ?: "Not configured"
+        val configuredLevel = loggerInfo.configuredLevel?.name
+        val effectiveLevel = loggerInfo.effectiveLevel.name
         currentLevel = configuredLevel
 
         val embedBuilder = EmbedBuilder()
@@ -249,7 +205,7 @@ public class LogLevelProvider(
             val selectedLevel = event.values.first()
 
             // Update the log level
-            loggersEndpoint.configureLogLevel(currentLogger!!, LogLevel.valueOf(selectedLevel))
+            loggingSystem.setLogLevel(currentLogger!!, LogLevel.valueOf(selectedLevel))
             currentLevel = selectedLevel
 
             // Log the action with appropriate message based on operation type
@@ -269,7 +225,7 @@ public class LogLevelProvider(
     override fun onButtonInteraction(event: ButtonInteractionEvent): Boolean {
         if (event.componentId == "remove-logger" && currentLogger != null) {
             // Remove the logger configuration by setting it to null
-            loggersEndpoint.configureLogLevel(currentLogger!!, null)
+            loggingSystem.setLogLevel(currentLogger!!, null)
 
             // Log the action with appropriate message based on operation type
             if (isAddOperation) {
@@ -313,26 +269,26 @@ public class LogLevelProvider(
 
     override fun onArgsAutoComplete(event: CommandAutoCompleteInteractionEvent, command: SystemCommand) {
         val input = event.getTypedOption(command.argsOption, "")!!
-        val loggers = loggersEndpoint.safeLoggers()
+        val loggers = loggingSystem.loggerConfigurations
 
         val filteredLoggers = if (input.isEmpty()) {
             // If no input, prioritize loggers with configured levels
-            loggers.filter { loggersEndpoint.loggerLevels(it)?.configuredLevel != null }
+            loggers.filter { it.configuredLevel != null }
                 .take(25)
         } else {
             // Filter by input
-            loggers.filter { it.contains(input, ignoreCase = true) }
+            loggers.filter { it.name.contains(input, ignoreCase = true) }
                 .take(25)
         }
 
-        val options = filteredLoggers.map { loggerName ->
-            val configuredLevel = loggersEndpoint.loggerLevels(loggerName)?.configuredLevel
+        val options = filteredLoggers.map { logger ->
+            val configuredLevel = logger.configuredLevel
             val displayName = if (configuredLevel != null) {
-                "$loggerName [$configuredLevel]"
+                "${logger.name} [$configuredLevel]"
             } else {
-                loggerName
+                logger.name
             }
-            Command.Choice(displayName, loggerName)
+            Command.Choice(displayName, logger.name)
         }
 
         event.replyChoices(options).queue()
