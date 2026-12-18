@@ -77,7 +77,8 @@ public class SystemCommandProperties {
     public var allowedForModeratorsFunctions: ArrayList<String>? = null
 
     /**
-     * Enable kotlin script evaluation feature. If this is enabled, you need to run your application with a JDK.
+     * Enable kotlin script evaluation feature. If this is enabled, you need to run your application with a JDK
+     * and add `org.jetbrains.kotlin:kotlin-scripting-jsr223` (same version as your Kotlin) to your dependencies.
      */
     public var enableKotlinScriptEvaluate: Boolean = false
 

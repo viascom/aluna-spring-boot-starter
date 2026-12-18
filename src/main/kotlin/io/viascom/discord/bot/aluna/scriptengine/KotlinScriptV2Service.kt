@@ -25,7 +25,6 @@ import io.viascom.discord.bot.aluna.bot.DiscordBot
 import io.viascom.discord.bot.aluna.configuration.condition.ConditionalOnJdaEnabled
 import io.viascom.discord.bot.aluna.property.AlunaProperties
 import net.dv8tion.jda.api.sharding.ShardManager
-import org.jetbrains.kotlin.cli.common.environment.setIdeaIoUseFallback
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Service
 import kotlin.reflect.KClass
@@ -34,76 +33,17 @@ import kotlin.reflect.KClass
 @ConditionalOnJdaEnabled
 @ConditionalOnProperty(name = ["command.system-command.enable-kotlin-script-evaluate"], prefix = "aluna", matchIfMissing = false)
 public class KotlinScriptV2Service(
-    private val shardManager: ShardManager,
-    private val discordBot: DiscordBot,
-    private val alunaProperties: AlunaProperties,
+    shardManager: ShardManager,
+    discordBot: DiscordBot,
+    alunaProperties: AlunaProperties,
     private val bindingProviders: List<KotlinScriptV2BindingProvider>
 ) {
 
-    private val engine = javax.script.ScriptEngineManager().getEngineByExtension("kts")
+    private val runner = KotlinScriptRunner(shardManager, discordBot, alunaProperties)
 
-    private val imports: String
-
-    init {
-        val os = System.getProperty("os.name").lowercase()
-        if (os.startsWith("win")) {
-            setIdeaIoUseFallback()
-        }
-
-        imports = buildString {
-            // Import every aluna package
-            Package.getPackages().map { it.name }.filter { it.startsWith("io.viascom.discord.bot.aluna") }.forEach { append("import ", it, ".*\n") }
-            // Include some miscellaneous imports for quality of life
-            additionalImports.forEach { append("import ", it, "\n") }
-            append("\n\n")
-        }
-    }
-
-    public fun eval(kotlin: String): Any {
-
-        val bindings = arrayListOf(
-            Binding("shardManager", shardManager, ShardManager::class),
-            Binding("discordBot", discordBot, DiscordBot::class),
-            Binding("alunaProperties", alunaProperties, AlunaProperties::class),
-        )
-
-        var providedImports = ""
-
-        bindingProviders.forEach {
-            bindings.addAll(it.getBindings())
-            providedImports += it.getImports().joinToString("\n", postfix = "\n\n") { it }
-        }
-
-        // Insert them into the script engine
-        bindings.forEach { engine.put(it.name, it.obj) }
-
-        // Prepend the variables to the script, so we don't have to use bindings["name"]
-        val variables = bindings.joinToString("\n", postfix = "\n\n") {
-            """val ${it.name} = bindings["${it.name}"] as ${it.type.qualifiedName}"""
-        }
-
-        // Before we begin constructing the script, we need to find any additional imports
-        val importLines = kotlin.lines().takeWhile { it.startsWith("import") }
-        val additionalImports = importLines.joinToString("\n", postfix = "\n\n") + providedImports
-        val script = kotlin.lines().filterNot { it in importLines }.joinToString("\n")
-
-        return try {
-            engine.eval(imports + additionalImports + variables + script)
-        } catch (throwable: Throwable) {
-            throw throwable
-        } ?: "n/a - no return value"
-    }
-
-    private companion object {
-        private val additionalImports = arrayOf(
-            "java.awt.Color", "java.util.*",
-            "java.time.OffsetDateTime",
-            "net.dv8tion.jda.api.interactions.commands.*", "net.dv8tion.jda.api.interactions.commands.build.*",
-            "net.dv8tion.jda.api.interactions.components.*", "net.dv8tion.jda.api.interactions.components.buttons.*",
-            "net.dv8tion.jda.api.interactions.components.selections.*", "net.dv8tion.jda.api.*",
-            "net.dv8tion.jda.api.entities.*"
-        )
-    }
+    /** Evaluates [kotlin] with the default bindings plus the bindings and imports of all binding providers. */
+    public fun eval(kotlin: String): Any =
+        runner.eval(kotlin, bindingProviders.flatMap { it.getBindings() }.map { Triple(it.name, it.obj, it.type) }, bindingProviders.flatMap { it.getImports() })
 
     public open class Binding(public val name: String, public val obj: Any, public val type: KClass<out Any>)
 }
