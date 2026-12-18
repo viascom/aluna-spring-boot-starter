@@ -46,6 +46,7 @@ import net.dv8tion.jda.api.modals.Modal
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import org.springframework.boot.logging.LogLevel
+import org.springframework.boot.logging.LoggerConfiguration.ConfigurationScope
 import org.springframework.boot.logging.LoggingSystem
 import org.springframework.stereotype.Component
 import java.awt.Color
@@ -120,8 +121,8 @@ public class LogLevelProvider(
             return
         }
 
-        val configuredLevel = loggerInfo.configuredLevel?.name
-        val effectiveLevel = loggerInfo.effectiveLevel.name
+        val configuredLevel = loggerInfo.getLevelConfiguration(ConfigurationScope.DIRECT)?.name
+        val effectiveLevel = loggerInfo.levelConfiguration.name
         currentLevel = configuredLevel
 
         val embedBuilder = EmbedBuilder()
@@ -273,7 +274,7 @@ public class LogLevelProvider(
 
         val filteredLoggers = if (input.isEmpty()) {
             // If no input, prioritize loggers with configured levels
-            loggers.filter { it.configuredLevel != null }
+            loggers.filter { it.getLevelConfiguration(ConfigurationScope.DIRECT) != null }
                 .take(25)
         } else {
             // Filter by input
@@ -282,7 +283,7 @@ public class LogLevelProvider(
         }
 
         val options = filteredLoggers.map { logger ->
-            val configuredLevel = logger.configuredLevel
+            val configuredLevel = logger.getLevelConfiguration(ConfigurationScope.DIRECT)?.name
             val displayName = if (configuredLevel != null) {
                 "${logger.name} [$configuredLevel]"
             } else {
