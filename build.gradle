@@ -29,6 +29,7 @@ ext {
     gsonVersion = "2.13.2"
     javabotblockapiVersion = "6.7.4_347"
     nanoidVersion = "1.0.1"
+    ktorVersion = "3.6.2"
 }
 
 group = "io.viascom.discord.bot"
@@ -90,10 +91,10 @@ dependencies {
     api "net.dv8tion:JDA:$jdaVersion"
 
     //====== Ktor ======
-    implementation 'io.ktor:ktor-client-core:3.5.0'
-    implementation 'io.ktor:ktor-client-cio:3.5.0'
-    implementation 'io.ktor:ktor-client-content-negotiation:3.5.0'
-    implementation 'io.ktor:ktor-serialization-jackson:3.5.0'
+    implementation "io.ktor:ktor-client-core:$ktorVersion"
+    implementation "io.ktor:ktor-client-cio:$ktorVersion"
+    implementation "io.ktor:ktor-client-content-negotiation:$ktorVersion"
+    implementation "io.ktor:ktor-serialization-jackson:$ktorVersion"
 
     //====== OkHttp ======
     implementation 'com.squareup.okhttp3:okhttp:5.3.2'
