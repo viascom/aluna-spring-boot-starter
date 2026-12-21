@@ -29,7 +29,7 @@ ext {
     gsonVersion = "2.13.2"
     javabotblockapiVersion = "6.7.4_347"
     nanoidVersion = "1.0.1"
-    ktorVersion = "3.6.2"
+    ktorVersion = "3.6.3"
 }
 
 group = "io.viascom.discord.bot"
